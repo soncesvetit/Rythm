@@ -31,10 +31,13 @@ func shadow(_ blur: Double, _ y: Double, _ ink: NSColor, _ draw: () -> Void) {
   draw()
   NSGraphicsContext.restoreGraphicsState()
 }
-func render(_ name: String, _ width: Int, _ height: Int, _ scale: Int, _ draw: () -> Void) throws {
+func render(
+  _ name: String, _ width: Int, _ height: Int, _ scale: Int, opaque: Bool = false,
+  _ draw: () -> Void
+) throws {
   let bitmap = NSBitmapImageRep(
     bitmapDataPlanes: nil, pixelsWide: width * scale, pixelsHigh: height * scale,
-    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+    bitsPerSample: 8, samplesPerPixel: opaque ? 3 : 4, hasAlpha: !opaque, isPlanar: false,
     colorSpaceName: .deviceRGB,
     bytesPerRow: 0, bitsPerPixel: 0)!
   bitmap.size = NSSize(width: width, height: height)
@@ -136,3 +139,9 @@ for size in [16, 32, 128, 256, 512] {
 }
 try render("Cover", 680, 440, 1, cover)
 try render("Cover@2x", 680, 440, 2, cover)
+
+try render("Ritm", 1024, 1024, 1, opaque: true) {
+  let canvas = NSBezierPath(rect: NSRect(x: 0, y: 0, width: 1024, height: 1024))
+  gradient(canvas, [color(0x78e8c4), color(0x12ad98), color(0x007f76), color(0x07554f)])
+  mark(NSPoint(x: 512, y: 512), 760, false)
+}

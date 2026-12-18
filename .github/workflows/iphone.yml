@@ -1,0 +1,20 @@
+name: iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Apple/**', 'ritm/dist/**', '.github/workflows/iphone.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and launch on iPhone simulator
+        run: Apple/check-ios.sh
+      - name: Test shared model
+        run: Apple/test.sh
