@@ -21,3 +21,4 @@ xcrun simctl install "$device" "$app"
 xcrun simctl launch "$device" local.ritm.planner
 sleep 4
 xcrun simctl terminate "$device" local.ritm.planner
+"${build[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO test
