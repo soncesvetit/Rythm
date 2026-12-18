@@ -1,0 +1,172 @@
+// !$*UTF8*$!
+{
+archiveVersion = 1;
+classes = {
+};
+objectVersion = 56;
+objects = {
+000000000000000000000001 = {
+isa = "PBXFileReference";
+path = "Sources/Exchange.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+000000000000000000000002 = {
+isa = "PBXFileReference";
+path = "Sources/Planner.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+000000000000000000000003 = {
+isa = "PBXFileReference";
+path = "Sources/Ritm.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+000000000000000000000004 = {
+isa = "PBXFileReference";
+path = "Sources/Web.swift";
+lastKnownFileType = "sourcecode.swift";
+sourceTree = "<group>";
+};
+000000000000000000000005 = {
+isa = "PBXFileReference";
+path = "../ritm/dist";
+lastKnownFileType = "folder";
+sourceTree = "<group>";
+};
+000000000000000000000006 = {
+isa = "PBXFileReference";
+path = "Ritm.app";
+explicitFileType = "wrapper.application";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+000000000000000000000007 = {
+isa = "PBXGroup";
+name = "Products";
+children = ("000000000000000000000006");
+sourceTree = "<group>";
+};
+000000000000000000000008 = {
+isa = "PBXGroup";
+children = ("000000000000000000000001","000000000000000000000002","000000000000000000000003","000000000000000000000004","000000000000000000000005","000000000000000000000007");
+sourceTree = "<group>";
+};
+000000000000000000000009 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SWIFT_VERSION = "5.0";
+PRODUCT_BUNDLE_IDENTIFIER = "local.ritm.planner";
+PRODUCT_NAME = "Ritm";
+INFOPLIST_FILE = "Info.plist";
+SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+SDKROOT = "auto";
+MACOSX_DEPLOYMENT_TARGET = "14.0";
+IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+TARGETED_DEVICE_FAMILY = "1";
+CODE_SIGN_STYLE = "Automatic";
+};
+};
+00000000000000000000000A = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SWIFT_VERSION = "5.0";
+PRODUCT_BUNDLE_IDENTIFIER = "local.ritm.planner";
+PRODUCT_NAME = "Ritm";
+INFOPLIST_FILE = "Info.plist";
+SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+SDKROOT = "auto";
+MACOSX_DEPLOYMENT_TARGET = "14.0";
+IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+TARGETED_DEVICE_FAMILY = "1";
+CODE_SIGN_STYLE = "Automatic";
+};
+};
+00000000000000000000000B = {
+isa = "XCConfigurationList";
+buildConfigurations = ("000000000000000000000009","00000000000000000000000A");
+defaultConfigurationName = "Release";
+};
+00000000000000000000000C = {
+isa = "PBXBuildFile";
+fileRef = "000000000000000000000001";
+};
+00000000000000000000000D = {
+isa = "PBXBuildFile";
+fileRef = "000000000000000000000002";
+};
+00000000000000000000000E = {
+isa = "PBXBuildFile";
+fileRef = "000000000000000000000003";
+};
+00000000000000000000000F = {
+isa = "PBXBuildFile";
+fileRef = "000000000000000000000004";
+};
+000000000000000000000010 = {
+isa = "PBXSourcesBuildPhase";
+files = ("00000000000000000000000C","00000000000000000000000D","00000000000000000000000E","00000000000000000000000F");
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000011 = {
+isa = "PBXFrameworksBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000012 = {
+isa = "PBXBuildFile";
+fileRef = "000000000000000000000005";
+};
+000000000000000000000013 = {
+isa = "PBXResourcesBuildPhase";
+files = ("000000000000000000000012");
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000014 = {
+isa = "PBXNativeTarget";
+name = "Ritm";
+productName = "Ritm";
+productReference = "000000000000000000000006";
+productType = "com.apple.product-type.application";
+buildConfigurationList = "00000000000000000000000B";
+buildPhases = ("000000000000000000000010","000000000000000000000011","000000000000000000000013");
+buildRules = ();
+dependencies = ();
+};
+000000000000000000000015 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+};
+};
+000000000000000000000016 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+};
+};
+000000000000000000000017 = {
+isa = "XCConfigurationList";
+buildConfigurations = ("000000000000000000000015","000000000000000000000016");
+defaultConfigurationName = "Release";
+};
+000000000000000000000018 = {
+isa = "PBXProject";
+mainGroup = "000000000000000000000008";
+productRefGroup = "000000000000000000000007";
+targets = ("000000000000000000000014");
+compatibilityVersion = "Xcode 14.0";
+developmentRegion = "ru";
+knownRegions = ("ru","Base");
+projectDirPath = "";
+projectRoot = "";
+buildConfigurationList = "000000000000000000000017";
+};
+};
+rootObject = "000000000000000000000018";
+}

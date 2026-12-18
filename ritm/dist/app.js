@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s),modal=$('dialog'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const paths=[
 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-'M5 3h14v18H5Q2 21 2 18V6Q2 3 5 3M6 3v18M10 8h5M10 12h4',
+'M14 2L4 14h7l-1 8 10-12h-7l1-8Z',
 'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l9-9M16 8V4l4-3v3h3l-4 4z',
 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l3 3 5-5',
@@ -13,9 +13,28 @@ const paths=[
 'M12 5v14M5 12h14','M5 12l5 5 9-10','M15 6l-6 6 6 6','M9 6l6 6-6 6',
 'M3 14L14 3l7 7-11 11H3zM11 6l7 7',
 'M12 3C8 9 5 11 5 15a7 7 0 0 0 14 0c0-4-3-6-7-12z',
-'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0']
+'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+'M21 4v6h-6M3 20v-6h6M3.5 9a9 9 0 0 1 17.3 1M20.5 15a9 9 0 0 1-17.3-1']
 const icon=(i,w=21)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`
 const btn=(s,a,c='',title='')=>`<button type="button" class="${c}" onclick="${a}" title="${title}">${s}</button>`
+// Keep the ripple alive when a click redraws the button or opens a dialog.
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('button:enabled')
+ if(!button||matchMedia('(prefers-reduced-motion: reduce)').matches||
+    document.documentElement.dataset.aquaEffects==='reduced')return
+ const rect=button.getBoundingClientRect()
+ const x=event.detail?event.clientX:rect.left+rect.width/2
+ const y=event.detail?event.clientY:rect.top+rect.height/2
+ requestAnimationFrame(()=>{
+  const wave=document.createElement('span')
+  wave.className='tap-wave'
+  wave.setAttribute('aria-hidden','true')
+  wave.style.left=x+'px'
+  wave.style.top=y+'px'
+  wave.onanimationend=wave.onanimationcancel=()=>wave.remove()
+  ;(modal.open?modal:document.body).append(wave)
+ })
+},true)
 const key=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,0),String(d.getDate()).padStart(2,0)].join('-')
 let date=new Date(),page=0,D
 const fresh=()=>({days:{},later:[],goals:[],habits:[],med:[],night:[],water:2000,sleep:8,kcal:0,name:''})
@@ -40,12 +59,15 @@ window.addEventListener('resize',centerDate)
 function draw(){
  D=day();D.topics??=[];if(key(date)>=key(new Date())||!D.limits)D.limits={water:data.water,sleep:data.sleep,kcal:data.kcal}
  persist()
- $('aside').innerHTML='<div class="logo"><svg width="36" height="36" viewBox="0 0 36 36">'+Array.from({length:12},(_,i)=>`<rect x="16" width="4" height="12" rx="2" fill="#b9ffed" transform="rotate(${i*30} 18 18)"/>`).join('')+'</svg>Ритм</div>'+['Главное','Мысль','Цели','Профиль'].map((s,i)=>btn(icon(i)+s,'page='+i+';draw()', 'nav '+(page===i?'active':''))).join('')+(data.demo?'<div class="demo"><small>Демо-данные</small> '+btn('Начать с нуля','resetDemo()','link')+'</div>':'')
- const face=data.avatar?'<img alt="" src="'+esc(data.avatar)+'">':icon(3,18)
- $('aside').insertAdjacentHTML('beforeend',btn(face+'<span class="grow">'+esc(account?data.name||account.id:'Гость')+'<small>'+esc(account?'@'+account.id:'Войти или создать аккаунт')+'</small></span>','page=3;draw()','identity'))
- let html='<header><div class="grow"><h1>'+[greeting(),'Мысль','Цели','Профиль'][page]+'</h1>'+(page<2?btn(date.toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,x=>x.toUpperCase()),'calendar()','muted'):'')+'</div>'
+ const avatar=data.avatar?'<img class="profile-photo" alt="" src="'+esc(data.avatar)+'">':''
+ $('aside').innerHTML='<div class="logo"><svg width="36" height="36" viewBox="0 0 36 36">'+Array.from({length:12},(_,i)=>`<rect x="16" width="4" height="12" rx="2" fill="currentColor" transform="rotate(${i*30} 18 18)"/>`).join('')+'</svg>Ритм</div>'+['Главное','Мысль','Цели','Профиль'].map((s,i)=>btn((i===3&&avatar?avatar:icon(i))+s,'page='+i+';draw()', 'nav '+(page===i?'active':''))).join('')
+ const face=avatar?'':icon(3,18)
+ const identity=account?esc(data.name||account.id)+'<small>@'+esc(account.id)+'</small>':'Войти или создать аккаунт'
+ $('aside').insertAdjacentHTML('beforeend',btn(face+'<span class="grow">'+identity+'</span>','page=3;draw()','identity'))
+ let html='<header class="af-glass"><div class="grow"><h1>'+[greeting(),'Мысль','Цели','Профиль'][page]+'</h1>'+(page<2?btn(date.toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,x=>x.toUpperCase()),'calendar()','muted'):'')+'</div>'
 
- html+=themeButton()+'</header>'
+ const profileShortcut=avatar?btn(avatar,'page=3;draw()','profile-shortcut','Открыть профиль'):''
+ html+=(page===3?appearanceButtons():profileShortcut)+'</header>'
  if(page<2){
   html+='<div class="week" aria-label="Выбор даты">'
   for(let n=-45;n<=45;n++){
@@ -56,8 +78,14 @@ function draw(){
   html+='</div>'
  }else html+='<br>'
  $('main').innerHTML=html+[home,journal,goals,profile][page]()
+ $('.nav.active').setAttribute('aria-current','page')
+ document.querySelectorAll('.check').forEach(el=>{
+  el.setAttribute('aria-pressed',el.classList.contains('done'))
+  el.setAttribute('aria-label',el.parentElement.querySelector('.grow')?.textContent||'Отметить')
+ })
  const strip=$('.week')
  if(strip){
+  strip.querySelector('.active').setAttribute('aria-current','date')
   centerDate()
   strip.onwheel=e=>{
    if(e.deltaY&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();strip.scrollLeft+=e.deltaY}
@@ -71,34 +99,100 @@ function greeting(){
 setInterval(()=>{if(page===0)$('h1').textContent=greeting()},60000)
 function shift(n){date.setDate(date.getDate()+n);draw()}
 function resetDemo(){if(confirm('Очистить все записи, включая изменения в демо-режиме?')){data=fresh();draw()}}
-const types={plan:['План на день',4,'#005647'],food:['Питание и вода',5,'#007958'],sport:['Тренировка',7,'#005647'],later:['На потом',9,'#007958'],med:['Лекарства и витамины',8,'#005647'],night:['Ритуалы перед сном',6,'#007958'],habits:['Привычки',11,'#007958'],goals:['Мои цели',2,'#005647']}
+const types={plan:['План на день',4,'var(--af-action)'],food:['Питание и вода',5,'var(--af-extra-text)'],sport:['Тренировка',7,'var(--af-action)'],later:['На потом',9,'var(--af-extra-text)'],med:['Лекарства и витамины',8,'var(--af-action)'],night:['Ритуалы перед сном',6,'var(--af-extra-text)'],habits:['Привычки',17,'var(--af-extra-text)'],goals:['Мои цели',2,'var(--af-action)']}
 const list=k=>data[k]||D[k], repeat=k=>['night','habits','med'].includes(k),checked=(k,x)=>repeat(k)?D.marks[x.id]:x.done
 function toggle(k,i){let x=list(k)[i];if(repeat(k))D.marks[x.id]=!D.marks[x.id];else x.done=!x.done;if(k==='goals')x.completed=x.done?key(new Date()):null;if(k==='habits')D.habitIds=data.habits.map(h=>h.id);draw()}
+function deleteButton(k,i,x){
+ const cross='<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4L12 12M12 4L4 12"/></svg>'
+ return btn(cross,`removeEntry('${k}',${i})`,'delete-entry','Удалить «'+esc(x.name)+'»')
+}
+function removeEntry(k,i){
+ const items=list(k),entry=items[i]
+ const name='«'+entry.name+'»'
+ let question='Удалить '+name+'?'
+ if(repeat(k))question='Удалить '+name+' из ежедневного списка для всех дней?'
+ if(k==='topics')question='Удалить тему '+name+'? Дела останутся в плане без темы.'
+ if(!confirm(question))return
+ if(k==='topics'){
+  for(const task of D.plan)if(task.topic===entry.id)task.topic=''
+ }
+ items.splice(i,1)
+ if(modal.open)modal.close()
+ draw()
+}
 function rows(k,include=()=>true,empty){return '<div>'+ (list(k).map((x,i)=>{
  if(!include(x))return ""
  let on=checked(k,x),a="'"+k+"',"+i
- return '<div class="row">'+(k==='food'?'':btn(on?icon(11,15):'','toggle('+a+')','check '+(on?'done':''),'Отметить'))+(x.time?'<span class="time">'+esc(x.time)+'</span>':'')+btn(esc(x.name),'edit('+a+')','grow','Изменить')+'<small>'+(k==='sport'?esc(x.sets)+' × '+esc(x.reps)+(x.weight!=null&&x.weight!==''?' · '+Number(x.weight).toLocaleString('ru')+' кг':''):x.kcal?esc(x.kcal)+' ккал':esc(x.until))+'</small></div>'
+ return '<div class="row">'+(k==='food'?'':btn(on?icon(11,15):'','toggle('+a+')','check '+(on?'done':''),'Отметить'))+(x.time?'<span class="time">'+esc(x.time)+'</span>':'')+btn(esc(x.name),'edit('+a+')','grow','Изменить')+'<small>'+(k==='sport'?esc(x.sets)+' × '+esc(x.reps)+(x.weight!=null&&x.weight!==''?' · '+Number(x.weight).toLocaleString('ru')+' кг':''):x.kcal?esc(x.kcal)+' ккал':esc(x.until))+'</small>'+deleteButton(k,i,x)+'</div>'
 }).join('')||(empty??btn('+ Добавить запись',"edit('"+k+"')",'empty')))+'</div>'}
-function card(title,i,color,action,body,extra='',id=''){return `<article id="${id}"><h2><span class="icon" style="color:${color};background:${color}19">${icon(i)}</span><span class="grow">${title}</span>${extra}${action?btn(icon(10,18),action,'plus','Добавить · '+title):''}</h2>${body}</article>`}
+function card(title,i,color,action,body,extra='',id=''){return `<article class="af-glass" id="${id}"><h2><span class="icon" style="color:${color}">${icon(i)}</span><span class="grow">${title}</span>${extra}${action?btn(icon(10,18),action,'plus','Добавить · '+title):''}</h2>${body}</article>`}
 const count=k=>list(k).filter(x=>checked(k,x)).length
 const tile=(k,b='')=>card(...types[k],"edit('"+k+"')",b+rows(k),k==='plan'?'<small>'+count(k)+' из '+D.plan.length+'</small>':'')
 function rings(){
  let svg='<svg class="rings" viewBox="0 0 200 200">',labels='',sum=0
- ;[['Дела',count('plan'),D.plan.length,'#003f35'],['Привычки',count('habits'),data.habits.length,'#00956c'],['Вода',D.water,data.water,'#202825']].forEach(([s,v,total,c],i)=>{
+ ;[['Дела',count('plan'),D.plan.length,'var(--af-action)'],['Привычки',count('habits'),data.habits.length,'var(--af-primary)'],['Вода',D.water,data.water,'var(--af-extra-text)']].forEach(([s,v,total,c],i)=>{
  let p=Math.min(1,v/(total||1)),r=88-i*20;sum+=p
  for(let j=0;j<2;j++)svg+=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${c}" stroke-opacity="${j?1:.16}" stroke-width="15" stroke-linecap="round" transform="rotate(-90 100 100)" pathLength="100" stroke-dasharray="${j?p*100:100} 101" visibility="${j&&!p?'hidden':'visible'}"/>`
  labels+='<div><span class="dot" style="background:'+c+'"></span>'+s+'<br><b style="margin-left:18px">'+(i===2?(v/1000).toLocaleString('ru'):v)+'</b><small> / '+(i===2?(total/1000).toLocaleString('ru')+' л':total)+'</small></div>'
  })
- return card('День в кольцах',16,'#005647','','<div class="flex" style="justify-content:space-around">'+svg+'<text x="100" y="110" font-size="29" font-weight="700" text-anchor="middle" fill="#202825">'+Math.round(sum/3*100)+'%</text></svg><div class="legend">'+labels+'</div></div>','','rings')
+ return card('День в кольцах',16,'var(--af-action)','','<div class="flex" style="justify-content:space-around">'+svg+'<text x="100" y="110" font-size="28" font-weight="500" text-anchor="middle" fill="currentColor">'+Math.round(sum/3*100)+'%</text></svg><div class="legend">'+labels+'</div></div>','','rings')
+}
+function waterGlass(){
+ const level=Math.max(0,Math.min(1,D.water/data.water))
+ const y=56-46*level
+ return `<svg class="water-glass" viewBox="0 0 54 64" aria-hidden="true">
+  <defs>
+   <clipPath id="cup"><path d="M7 9H47L42 52Q42 57 37 57H17Q12 57 12 52Z"/></clipPath>
+   <linearGradient id="drink" x2="0" y2="1">
+    <stop stop-color="var(--water-light)"/><stop offset="1" stop-color="var(--water-deep)"/>
+   </linearGradient>
+  </defs>
+  <path d="M5 7H49L44 53Q43 60 37 60H17Q11 60 10 53Z" fill="var(--af-soft)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  <g clip-path="url(#cup)">
+   <g transform="translate(0 ${y})" opacity="${level?1:0}">
+    <path d="M4 0Q16 -5 27 0T50 0V55H4Z" fill="var(--water-deep)" opacity=".55"/>
+    <path d="M4 0Q16 5 27 0T50 0V55H4Z" fill="url(#drink)"/>
+    <circle cx="34" cy="10" r="2.4" fill="var(--af-highlight)" opacity=".8"/>
+    <circle cx="29" cy="17" r="1.5" fill="var(--af-highlight)"/>
+   </g>
+   <path d="M13 15L16 47" stroke="var(--af-highlight)" stroke-width="3" stroke-linecap="round" opacity=".82"/>
+  </g>
+ </svg>`
+}
+function workout(){
+ const add=D.sport.length?'+ Добавить упражнение':'+ Добавить тренировку'
+ return card(...types.sport,'',rows('sport',()=>true,'')+
+  '<div id="exercise">'+btn(add,'exercise()','box')+'</div>','','workout')
+}
+function exercise(i){
+ const x=D.sport[i]||{}
+ const fields=[['sets','Подходы'],['reps','Повторы'],['weight','Вес, кг']]
+ const slot=$('#exercise')
+ slot.innerHTML=`<form class="exercise">
+  <label>Упражнение<input name="name" value="${esc(x.name)}" required pattern=".*\\S.*"></label>
+  <div class="loads">${fields.map(([k,label])=>`<label>${label}<input name="${k}" type="number" value="${esc(x[k])}" ${k==='weight'?'min="0" step="any" placeholder="—"':'min="1" required'}></label>`).join('')}</div>
+  <div class="flex"><button class="primary">Сохранить</button>${btn('Отмена','draw()','link')}${i===undefined?'':btn('Удалить',"removeEntry('sport',"+i+")",'link remove')}</div>
+ </form>`
+ const form=slot.querySelector('form')
+ form.elements.namedItem('name').focus()
+ form.onkeydown=e=>{if(e.key==='Escape')draw()}
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const values=Object.fromEntries(new FormData(form))
+  for(const [k] of fields)if(values[k]!=='')values[k]=Number(values[k])
+  if(i===undefined)D.sport.push({id:Math.random(),...values})
+  else Object.assign(x,values)
+  draw()
+ }
 }
 function home(){
- let water='<div class="water flex">'+icon(15)+'<div class="grow">'+btn(D.water+' / '+data.water+' мл','waterEdit()')+'<div class="bar"><div style="width:'+Math.min(100,D.water/data.water*100)+'%"></div></div></div>'+btn('+ 250 мл','D.water+=250;draw()','box')+'</div>'+btn('Цели','targets()','link')+' · '+D.food.reduce((a,x)=>a+(+x.kcal||0),0)+(data.kcal?' / '+data.kcal:'')+' ккал'
+ let water='<div class="water flex">'+waterGlass()+'<div class="grow">'+btn(D.water+' / '+data.water+' мл','waterEdit()','water-value','Изменить количество воды')+'</div>'+btn('+ 250 мл','D.water+=250;draw()','box')+'</div>'+btn('Цели','targets()','link')+' · '+D.food.reduce((a,x)=>a+(+x.kcal||0),0)+(data.kcal?' / '+data.kcal:'')+' ккал'
 
- let sleep=card('Сон',6,'#007958','sleepEdit()','<div id="sleepPanel">'+sleepPanel()+'</div>'+'<b>Перед сном</b> '+btn('+ Добавить',"edit('night')",'link')+rows('night'))
- return '<div class="grid"><div class="col">'+planCard()+tile('food',water)+tile('sport')+matrix()+'</div><div class="col">'+rings()+tile('habits')+sleep+tile('med')+'</div></div>'
+ let sleep=card('Сон',6,'var(--af-extra-text)','sleepEdit()','<div id="sleepPanel">'+sleepPanel()+'</div>'+'<b>Перед сном</b> '+btn('+ Добавить',"edit('night')",'link')+rows('night'))
+ return '<div class="grid"><div class="col">'+planCard()+tile('food',water)+workout()+matrix()+'</div><div class="col">'+rings()+tile('habits')+sleep+tile('med')+'</div></div>'
 }
 
-function goalsList(){return '<div class="grid">'+card('Ежедневные цели',2,'#005647','',data.water+' мл воды · '+data.sleep+' ч сна'+(data.kcal?' · '+data.kcal+' ккал':'')+'<p>'+btn('Изменить','targets()','link')+'</p>')+tile('goals')+tile('habits')+'</div>'}
+function goalsList(){return '<div class="grid">'+card('Ежедневные цели',2,'var(--af-action)','',data.water+' мл воды · '+data.sleep+' ч сна'+(data.kcal?' · '+data.kcal+' ккал':'')+'<p>'+btn('Изменить','targets()','link')+'</p>')+tile('goals')+tile('habits')+'</div>'}
 
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='ritm-'+key(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 async function restore(file){
@@ -109,12 +203,13 @@ async function restore(file){
  if(confirm('Заменить все записи данными из копии?')){data=x;draw()}
  }catch{alert('Не удалось прочитать копию Ритма')}}
 function form(title,fields,obj,save,del){
- modal.innerHTML='<form><h2 class="grow"><span class="grow">'+title+'</span>'+btn('<svg width=22 height=22 viewBox="0 0 24 24" stroke=currentColor stroke-width=1.35 stroke-linecap=round><path d="M4 4L20 20M20 4L4 20"/></svg>','modal.close()','close','Закрыть')+'</h2>'+fields.map(([k,label,type='text',attr='required'])=>type==='select'?selectField(k,label,attr,obj[k]):`<label>${label}<input name="${k}" type="${type}" value="${esc(obj[k])}" ${attr}></label>`).join('')+'<div class="flex"><button class="primary">Сохранить</button>'+(del?'<button type="button" id="remove" class="link">Удалить</button>':'')+'</div></form>'
+ modal.innerHTML='<form><h2 id="dialog-title" class="grow"><span class="grow">'+title+'</span>'+btn('<svg width=22 height=22 viewBox="0 0 24 24" stroke=currentColor stroke-width=1.35 stroke-linecap=round><path d="M4 4L20 20M20 4L4 20"/></svg>','modal.close()','close','Закрыть')+'</h2>'+fields.map(([k,label,type='text',attr='required'])=>type==='select'?selectField(k,label,attr,obj[k]):`<label>${label}<input name="${k}" type="${type}" value="${esc(obj[k])}" ${attr}></label>`).join('')+'<div class="flex"><button class="primary">Сохранить</button>'+(del?'<button type="button" id="remove" class="link">Удалить</button>':'')+'</div></form>'
  modal.querySelector('form').onsubmit=e=>{e.preventDefault();let v=Object.fromEntries(new FormData(e.target));for(let [k,,t] of fields)if(t==='number'&&!(k==='weight'&&v[k]===''))v[k]=Number(v[k]);if(v.name!==undefined&&!v.name.trim())return alert('Введите название');save(v);modal.close();draw()}
- if(del)$('#remove').onclick=()=>{if(confirm(title==='Изменить тему'?'Удалить тему? Дела останутся в плане без темы.':'Удалить запись?')){del();modal.close();draw()}}
+ if(del)$('#remove').onclick=del
  modal.showModal()
 }
 function edit(k,i,group=""){
+ if(k==='sport')return exercise(i)
  let a=list(k),x=a[i]||{id:Math.random()},f=[['name','Название']]
  if(k==='plan'){
   f.push(['time','Время (необязательно)','time',''],['topic','Тема','select',[['','Без темы'],...D.topics.map(t=>[t.id,t.name])]])
@@ -125,13 +220,12 @@ function edit(k,i,group=""){
   if(i===undefined)x.cell=group
  }
  if(['food','med'].includes(k))f.push(['time','Время','time'])
- if(k==='sport')f.push(['sets','Подходы','number','required min=1'],['reps','Повторения','number','required min=1'],['weight','Вес, кг (необязательно)','number','min=0 step=any'])
  if(k==='food')f.push(['kcal','Ккал, если известны','number','min=0'])
  if(k==='goals')f.push(['until','Срок','date',''])
- form(types[k][0]+(repeat(k)?' · каждый день':''),f,x,v=>{Object.assign(x,v);if(i===undefined)a.push(x);if(k==='plan'||x.time)a.sort((l,r)=>(l.time||'99').localeCompare(r.time||'99'))},i===undefined?null:()=>a.splice(i,1))
+ form(types[k][0]+(repeat(k)?' · каждый день':''),f,x,v=>{Object.assign(x,v);if(i===undefined)a.push(x);if(k==='plan'||x.time)a.sort((l,r)=>(l.time||'99').localeCompare(r.time||'99'))},i===undefined?null:()=>removeEntry(k,i))
 }
 function targets(){form('Ежедневные цели',[['water','Вода, мл','number','min=1 required'],['sleep','Сон, ч','number','min=0.1 max=24 step=0.1 required'],['kcal','Ккал (0 — без цели)','number','min=0']],data,v=>Object.assign(data,v))}
-function sleepEdit(){form('Сон',[['bed','Заснул','time'],['wake','Проснулся','time']],D,v=>Object.assign(D,v),duration(D)!=null?()=>{delete D.bed;delete D.wake;delete D.duration}:null)}
+function sleepEdit(){form('Сон',[['bed','Заснул','time'],['wake','Проснулся','time']],D,v=>Object.assign(D,v),duration(D)!=null?()=>{if(confirm('Удалить запись?')){delete D.bed;delete D.wake;delete D.duration;modal.close();draw()}}:null)}
 function waterEdit(){form('Вода',[['water','Выпито за день, мл','number','min=0 required']],D,v=>Object.assign(D,v))}
 function renameUser(){form('Профиль',[['name','Имя']],data,v=>Object.assign(data,v))}
 function calendar(){form('Выбрать день',[['date','Дата','date']],{date:key(date)},v=>date=new Date(v.date+'T12:00'))}
@@ -144,24 +238,22 @@ function topic(i){
  form(i===undefined?'Новая тема':'Изменить тему',[['name','Название темы']],t,v=>{
   t.name=v.name.trim()
   if(i===undefined)D.topics.push(t)
- },i===undefined?null:()=>{
-  for(const x of D.plan)if(x.topic===t.id)x.topic=''
-  D.topics.splice(i,1)
- })
+ },i===undefined?null:()=>removeEntry('topics',i))
 }
 function planCard(){
  let body=''
  for(const [i,t] of D.topics.entries()){
   const matches=x=>x.topic===t.id,tasks=D.plan.filter(matches)
   const action="edit('plan',undefined,D.topics["+i+"].id)"
-  body+='<div class="group">'+btn(esc(t.name)+' '+icon(14,14),'topic('+i+')','grow','Изменить тему')+'<small>'+tasks.filter(x=>x.done).length+' / '+tasks.length+'</small>'+btn(icon(10,16),action,'plus','Добавить дело в тему')+'</div>'+rows('plan',matches,'')
+  body+='<div class="group">'+btn(esc(t.name)+' '+icon(14,14),'topic('+i+')','grow','Изменить тему')+'<small>'+tasks.filter(x=>x.done).length+' / '+tasks.length+'</small>'+btn(icon(10,16),action,'plus','Добавить дело в тему')+deleteButton('topics',i,t)+'</div>'+rows('plan',matches,'')
  }
  const free=x=>!D.topics.some(t=>t.id===x.topic)
  if(!D.topics.length||D.plan.some(free)){
   if(D.topics.length)body+='<div class="group">Без темы</div>'
-  body+=rows('plan',free)
+  body+=rows('plan',free,'')
  }
- return card(...types.plan,"edit('plan')",body+btn('+ Добавить тему','topic()','link'),'<small>'+count('plan')+' из '+D.plan.length+'</small>')
+ body+='<div class="plan-actions">'+btn('+ Добавить тему','topic()','link')+btn('+ Добавить запись',"edit('plan')",'link')+'</div>'
+ return card(...types.plan,'',body,'<small>'+count('plan')+' из '+D.plan.length+'</small>')
 }
 const cells=['Сложно · срочно','Просто · срочно','Сложно · не срочно','Просто · не срочно']
 function matrix(){
@@ -172,7 +264,54 @@ function matrix(){
  return card(...types.later,'','<div class="matrix">'+boxes.join('')+'</div>')
 }
 const root=document.documentElement
-root.dataset.theme=localStorage.getItem('ritm-theme')==='dark'?'dark':'light'
+const palettes={
+  "emerald": "Emerald",
+  "aqua-crystal": "Aqua Crystal",
+  "lagoon": "Lagoon",
+  "glacier": "Glacier",
+  "ocean-pearl": "Ocean Pearl",
+  "tropical": "Tropical",
+  "blue-aurora": "Blue Aurora",
+  "deep-aqua": "Deep Aqua"
+}
+function preference(key){
+ try{return localStorage.getItem(key)}catch{return null}
+}
+function remember(key,value){
+ try{localStorage.setItem(key,value)}catch{/* Keep the current session usable. */}
+}
+const savedPalette=preference('ritm-palette')
+let lightPalette=Object.hasOwn(palettes,savedPalette)&&savedPalette!=='deep-aqua'?savedPalette:'emerald'
+root.dataset.theme=preference('ritm-theme')==='dark'?'dark':'light'
+root.dataset.aquaTheme=root.dataset.theme==='dark'?'deep-aqua':lightPalette
+root.dataset.aquaEffects=preference('ritm-effects')==='reduced'?'reduced':'normal'
+function appearanceButtons(){
+ return '<div class="appearance">'+btn('<i></i><span>'+palettes[root.dataset.aquaTheme]+'</span>','showPalettes()','palette box','Оформление')+themeButton()+'</div>'
+}
+function showPalettes(){
+ modal.innerHTML='<h2 id="dialog-title"><span class="grow">Оформление</span>'+btn('×','modal.close()','close','Закрыть')+'</h2><div class="choices">'+
+ Object.entries(palettes).map(([id,name])=>`<button type="button" data-palette="${id}" aria-pressed="${id===root.dataset.aquaTheme}"><i class="aqua-flow" data-aqua-theme="${id}"></i>${name}${icon(11,16)}</button>`).join('')+
+ '</div><label class="effects"><input type="checkbox" '+(root.dataset.aquaEffects==='reduced'?'checked':'')+'> Уменьшить эффекты</label>'+btn('Готово','modal.close()','primary')
+ modal.querySelectorAll('[data-palette]').forEach(b=>b.onclick=()=>choosePalette(b.dataset.palette))
+ modal.querySelector('input').onchange=e=>{
+  root.dataset.aquaEffects=e.target.checked?'reduced':'normal'
+  remember('ritm-effects',root.dataset.aquaEffects)
+ }
+ modal.showModal()
+}
+function choosePalette(id){
+ if(!Object.hasOwn(palettes,id))return
+ if(id!=='deep-aqua'){
+  lightPalette=id
+  remember('ritm-palette',id)
+ }
+ root.dataset.aquaTheme=id
+ root.dataset.theme=id==='deep-aqua'?'dark':'light'
+ remember('ritm-theme',root.dataset.theme)
+ $('.palette span').textContent=palettes[id]
+ $('.theme').outerHTML=themeButton()
+ modal.querySelectorAll('[data-palette]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.palette===id))
+}
 function themeButton(){
  const dark=root.dataset.theme==='dark'
  const label=dark?'Светлая тема':'Тёмная тема'
@@ -180,9 +319,8 @@ function themeButton(){
  return btn((dark?sun:icon(6)),'switchTheme()','theme box',label)
 }
 function switchTheme(){
- root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'
- localStorage.setItem('ritm-theme',root.dataset.theme)
- $('.theme').outerHTML=themeButton()
+ choosePalette(root.dataset.theme==='dark'?lightPalette:'deep-aqua')
+ $('.theme').focus({preventScroll:true})
 }
 const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3))
 function duration(d){
@@ -190,39 +328,105 @@ function duration(d){
 }
 function sleepPanel(){
  const m=duration(D)
- return btn(m==null?'Указать время':Math.floor(m/60)+' ч '+m%60+' мин','sleepEdit()','hero')+' <small> / '+data.sleep+' ч</small><p class="muted">'+(D.bed?esc(D.bed)+' — '+esc(D.wake):'')+'</p>'+quality(m)
+ return btn(sleepTime(m),'sleepEdit()','hero')+' <small> / '+data.sleep+' ч</small><p class="muted">'+(D.bed?esc(D.bed)+' — '+esc(D.wake):'')+'</p>'+quality(m)
 }
 function changeSleep(m){
  if(D.bed){
   const t=(mins(D.bed)+m)%1440
   D.wake=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
  }else D.duration=m
- const el=$('#sleepPanel')
- const temp=document.createElement('div')
- temp.innerHTML=sleepPanel()
- for(const sel of ['.hero','.muted','.rating','output'])el.querySelector(sel).outerHTML=temp.querySelector(sel).outerHTML
- persist()
+ const panel=$('#sleepPanel')
+ panel.querySelector('.hero').textContent=sleepTime(m)
+ panel.querySelector('.muted').textContent=D.bed?D.bed+' — '+D.wake:''
+ const badge=panel.querySelector('.rating')
+ badge.textContent=sleepLabel(m)
+ badge.classList.toggle('good',m>=420&&m<=480)
+ panel.querySelector('.needle').setAttribute('transform',`rotate(${sleepAngle(m)} 150 140)`)
+ const slider=panel.querySelector('input')
+ slider.value=m
+ slider.setAttribute('aria-valuetext',sleepTime(m)+' · '+sleepLabel(m))
+ if(!panel.querySelector('.dial').dataset.pointer)persist()
+}
+const sleepTime=m=>m==null?'Указать время':Math.floor(m/60)+' ч '+m%60+' мин'
+const sleepLabel=m=>m==null?'Нет данных':m<=240?'Критически мало':m<420?'Маловато':m<=480?'Оптимально':m<600?'Больше оптимума':'Слишком много'
+// A wider central band makes the 7–8 h range easy to adjust by touch.
+const stops=[0,240,420,480,600,1439],angles=[-90,-60,-18,18,52,90]
+function interpolate(v,from,to){
+ const i=from.findIndex((n,j)=>j>0&&n>=v)
+ if(i<0)return to.at(-1)
+ return to[i-1]+(v-from[i-1])/(from[i]-from[i-1])*(to[i]-to[i-1])
+}
+const sleepAngle=m=>interpolate(m,stops,angles)
+function adjustDial(event){
+ const svg=event.currentTarget
+ if(event.type==='pointerdown'){
+  if(!event.isPrimary||event.button!==0)return
+  svg.setPointerCapture(event.pointerId)
+  svg.dataset.pointer=event.pointerId
+  $('#sleepPanel input').focus({preventScroll:true})
+ }
+ if(svg.dataset.pointer!==String(event.pointerId))return
+ if(['pointerup','pointercancel','lostpointercapture'].includes(event.type)){
+  delete svg.dataset.pointer
+  persist()
+  return
+ }
+ const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse())
+ if(Math.hypot(p.x-150,140-p.y)<12)return
+ const angle=Math.atan2(p.x-150,Math.max(0,140-p.y))*180/Math.PI
+ changeSleep(Math.round(interpolate(angle,angles,stops)))
 }
 function quality(m){
- const label=m==null?'Нет данных':m<=240?'Критически мало':m<420?'Маловато':m<=480?'Оптимально':m<600?'Больше оптимума':'Слишком много'
- return `<div class="quality"><div class="flex"><b class="grow">Длительность</b><span class="rating ${m>=420&&m<=480?'good':''}">${label}</span></div>
- <input aria-label="Длительность сна в минутах" type="range" min="0" max="1439" step="1" value="${m??480}" oninput="changeSleep(+this.value)" onchange="changeSleep(+this.value)">
- <div class="ticks"><small>0 ч</small><output>${D.bed?'Меняет время подъёма':'Без времени подъёма'}</output><small>23:59</small></div></div>`
+ const point=(a,r)=>[150+r*Math.sin(a*Math.PI/180),140-r*Math.cos(a*Math.PI/180)]
+ const arcs=angles.slice(1).map((a,i)=>
+  `<path d="M${point(angles[i]+1,106)} A106 106 0 0 1 ${point(a-1,106)}"/>`).join('')
+ const labels=angles.map((a,i)=>{
+  const [x,y]=point(a,130)
+  return `<text x="${x}" y="${y+5}">${['0','4','7','8','10','24'][i]}</text>`
+ }).join('')
+ return `<div class="quality">
+  <div class="flex"><b class="grow">Длительность</b><span class="rating ${m>=420&&m<=480?'good':''}">${sleepLabel(m)}</span></div>
+  <div class="dial-control">
+   <input type="range" aria-label="Длительность сна в минутах" min="0" max="1439" value="${m??480}" aria-valuetext="${sleepTime(m)} · ${sleepLabel(m)}" oninput="changeSleep(+this.value)">
+   <svg class="dial" viewBox="0 0 300 158" aria-hidden="true" onpointerdown="adjustDial(event)" onpointermove="adjustDial(event)" onpointerup="adjustDial(event)" onpointercancel="adjustDial(event)" onlostpointercapture="adjustDial(event)">
+    <g class="bands">${arcs}</g>${labels}
+    <g class="needle" transform="rotate(${sleepAngle(m??480)} 150 140)">
+     <path d="M144 140L149 34Q150 30 151 34L156 140Z"/>
+     <circle cx="150" cy="140" r="10"/><circle cx="150" cy="140" r="4" fill="var(--af-solid)"/>
+    </g>
+   </svg>
+  </div>
+  <output><b>7–8 ч</b> · ${D.bed?'Меняет время подъёма':'Без времени подъёма'}</output>
+ </div>`
 }
-const messages=['Сегодня тяжело. Хочется тишины и поддержки.','День непростой, сил немного.','Всё спокойно, без больших перемен.','В целом всё неплохо, есть небольшие нюансы.','Отличный день! Много сил и радости.']
+const moods=[
+ ['Ужасный день','Всё валится из рук'],
+ ['Трудный день','Сил мало'],
+ ['Обычный день','Всё ровно'],
+ ['Хороший день','Много радости'],
+ ['Прекрасный день','Всё отлично']
+]
 function moodText(){
- return D.mood==null?'Как проходит твой день?':(D.mood+1)+' из 5 · '+messages[D.mood]
+ return D.mood==null?'Как проходит твой день?':(D.mood+1)+' из 5 · '+moods[D.mood].join('. ')+'.'
 }
 function setMood(n){
- D.mood=n-1;$('#description').textContent=moodText();persist()
+ D.mood=n-1
+ $('#description').textContent=moodText()
+ $('#mood').value=n
+ $('#mood').setAttribute('aria-valuetext',moodText())
+ document.querySelectorAll('.ticks button').forEach((el,i)=>el.setAttribute('aria-pressed',i===D.mood))
+ persist()
  $('#moodStats').innerHTML=chart(true)
 }
 function journal(){
- return `<div class="stack"><article><h2>Как настроение?</h2><p id="description">${moodText()}</p>
- <input type="range" aria-label="Настроение" min="1" max="5" value="${(D.mood??2)+1}" oninput="setMood(+this.value)" onclick="setMood(+this.value)">
- <div class="ticks">${messages.map((s,i)=>btn(i+1,'setMood('+(i+1)+')','box',s)).join('')}</div>
+ return `<div class="stack"><article class="af-glass"><h2>Как настроение?</h2><p id="description">${moodText()}</p>
+ <input id="mood" type="range" aria-label="Настроение" aria-valuetext="${moodText()}" min="1" max="5" value="${(D.mood??2)+1}" oninput="setMood(+this.value)" onclick="setMood(+this.value)">
+ <div class="ticks">${moods.map(([title,hint],i)=>`
+  <button type="button" onclick="setMood(${i+1})" aria-pressed="${D.mood===i}" aria-label="${i+1} · ${title}. ${hint}">
+   <span>${i+1}</span><span class="mood-title">${title}</span><span>${hint}</span>
+  </button>`).join('')}</div>
  <label>Мысли за день<textarea oninput="D.note=this.value;persist()">${esc(D.note)}</textarea></label>
- <small>Записи сохраняются автоматически</small></article><article id="moodStats">${chart(true)}</article></div>`
+ <small>Записи сохраняются автоматически</small></article><article class="af-glass" id="moodStats">${chart(true)}</article></div>`
 }
 let yearView=false,period=new Date(),moodPeriod=new Date(),metric='water'
 const metrics={water:'Вода',sleep:'Сон',plan:'План на день',habits:'Привычки',kcal:'Калории',goals:'Личные цели'}
@@ -271,7 +475,7 @@ function chart(mood){
  <p>${all.length?(personal?'Завершено целей · '+all.length:'Среднее · '+fmt(avg(all))+(mood?' из 5':'')+' за '+all.length+' дн.'):'Пока нет записей за период'}</p>
  <div class="plot">${bars}</div><small>${personal?'По дате выполнения':mood?'Показаны только дни с оценкой':'Среднее за дни с записями, до 100% за день'}</small>`
 }
-function goals(){return '<div class="stack"><article>'+chart(false)+'</article>'+goalsList()+'</div>'}
+function goals(){return '<div class="stack"><article class="af-glass">'+chart(false)+'</article>'+goalsList()+'</div>'}
 
 let account=null,queue=Promise.resolve(),pending=0,failed=false
 const encoder=new TextEncoder()
@@ -311,16 +515,18 @@ function persist(){
 window.addEventListener('beforeunload',e=>{if(pending||failed){e.preventDefault();e.returnValue=true}})
 function profile(){
  const picture=data.avatar?'<img class="avatar" src="'+esc(data.avatar)+'" alt="Фото профиля">':'<div class="avatar">'+icon(3,40)+'</div>'
- return `<div class="grid"><article><h2>Личные данные</h2><div class="flex">${picture}<div class="grow"><b>${esc(data.name||'Гость')}</b><br><label class="link" style="cursor:pointer">Загрузить фото<input hidden type="file" accept="image/*" onchange="photo(this.files[0])"></label>${data.avatar?btn('Убрать','delete data.avatar;draw()','link'):''}</div></div>
+ return `<div class="grid"><article class="af-glass"><h2>Личные данные</h2><div class="flex">${picture}<div class="grow"><b>${esc(data.name||'Гость')}</b><br><label class="link" style="cursor:pointer">Загрузить фото<input hidden type="file" accept="image/*" onchange="photo(this.files[0])"></label>${data.avatar?btn('Убрать','delete data.avatar;draw()','link'):''}</div></div>
  <form onsubmit="event.preventDefault();Object.assign(data,Object.fromEntries(new FormData(this)));draw()">
  <label>Имя<input required name="name" maxlength="60" value="${esc(data.name)}"></label>
  <label>Дата рождения<input type="date" name="birthday" max="${key(new Date())}" value="${esc(data.birthday)}"></label>
  <label>Город<input name="city" value="${esc(data.city)}"></label>
- <label>О себе<textarea name="bio" maxlength="500">${esc(data.bio)}</textarea></label><button class="primary">Сохранить</button></form></article>
- <div class="col"><article><h2>Учётная запись</h2>
+ <label>О себе<textarea name="bio" maxlength="500">${esc(data.bio)}</textarea></label><button class="primary">Сохранить</button></form>
+ ${data.demo?`<div class="demo"><b>Демо-данные</b><p class="muted">При сбросе удалятся и ваши изменения в демо-режиме.</p>${btn('Начать с нуля','resetDemo()','link')}</div>`:''}
+ </article>
+ <div class="col"><article class="af-glass"><h2>Учётная запись</h2>
  ${account?'<p>Вход выполнен · '+esc(account.id)+'</p><br>'+btn('Выйти','logout()','box'):'<p>Гостевой режим. Записи доступны всем, кто использует этот браузер.</p><br>'+btn('Войти','auth(false)','primary')+' '+btn('Создать аккаунт','auth(true)','box')}
  <p class="muted">Аккаунты хранятся в этом браузере. После перезагрузки нужно снова войти. При очистке данных сайта записи удалятся.</p></article>
- <article><h2>Резервная копия</h2><p class="muted">Файл содержит записи и фото без пароля.</p><br>${btn('Скачать копию','backup()','primary')}<label>Загрузить копию<input type="file" accept=".json" onchange="restore(this.files[0])"></label></article></div></div>`
+ <article class="af-glass"><h2>Резервная копия</h2><p class="muted">Файл содержит записи и фото без пароля.</p><br>${btn('Скачать копию','backup()','primary')}<label>Загрузить копию<input type="file" accept=".json" onchange="restore(this.files[0])"></label></article></div></div>`
 }
 async function photo(file){
  if(!file)return
