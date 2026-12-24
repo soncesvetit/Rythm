@@ -1,0 +1,25 @@
+services:
+  app:
+    build: .
+    environment:
+      COOKIE_SECURE: "1"
+      BACKUP_DIR: /backups
+    restart: unless-stopped
+    volumes:
+      - planner:/data
+      - snapshots:/backups
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+volumes:
+  snapshots:
+  planner:
+  certificates:

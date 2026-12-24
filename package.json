@@ -1,6 +1,7 @@
 {
   "name": "rythm-planner",
   "private": true,
-  "scripts": { "start": "node server.cjs", "test": "node check.cjs" },
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node server.cjs", "legacy": "node server.cjs --local", "test": "node check.cjs" },
   "devDependencies": { "playwright-core": "1.55.0" }
 }

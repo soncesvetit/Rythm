@@ -1,0 +1,6 @@
+{$DOMAIN} {
+    request_body {
+        max_size 4MB
+    }
+    reverse_proxy app:18741
+}

@@ -1,5 +1,6 @@
 const {chromium}=require('playwright-core')
 const assert=require('node:assert/strict')
+process.env.DATA_DIR=require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'rythm-test-'))
 const server=require('./server.cjs')
 const themes=['emerald','aqua-crystal','lagoon','glacier','ocean-pearl','tropical','blue-aurora','deep-aqua']
 const widths=[360,768,1280,1440]
@@ -13,7 +14,7 @@ async function contrast(page,selectors){
  }),selectors)
  const shot=await page.screenshot({style:selectors.join(',')+'{-webkit-text-fill-color:transparent!important}'})
  return page.evaluate(async({points,image})=>{
-  const bitmap=await createImageBitmap(await (await fetch(image)).blob())
+  const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/png'}))
   const ctx=new OffscreenCanvas(bitmap.width,bitmap.height).getContext('2d')
   ctx.drawImage(bitmap,0,0)
   function luminance(rgb){
@@ -26,11 +27,14 @@ async function contrast(page,selectors){
    const ratio=luminance(color)/luminance(ctx.getImageData(x,y,1,1).data)
    return Math.max(ratio,1/ratio)
   })
- },{points,image:'data:image/png;base64,'+shot.toString('base64')})
+ },{points,image:shot.toString('base64')})
 }
 
 ;(async()=>{
- const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL,args:['--disable-gpu']})
+ const live=process.argv.includes('--vscode')?require('./live.cjs'):null
+ if(live)await live.ready()
+ const browser=await chromium.launch({headless:!!live,slowMo:live?85:0,channel:process.env.BROWSER_CHANNEL||(process.platform==='win32'?'msedge':'chrome'),args:['--disable-gpu']})
+ if(live)live.watch(browser)
  try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   const p=await browser.newPage({viewport:{width:1280,height:900}})
@@ -38,10 +42,36 @@ async function contrast(page,selectors){
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   await p.goto('http://127.0.0.1:'+server.address().port+'/')
+  await p.locator('.guest').click()
+  await p.evaluate(async()=>{
+   for(const text of ['Ритм','09.06']){
+    const faces=await document.fonts.load('280 14px Unbounded',text)
+    if(!faces.length||faces.some(face=>face.status!=='loaded'))throw Error('Font failed: '+text)
+   }
+  })
+  assert.equal(await p.locator('.row .grow').first().evaluate(el=>getComputedStyle(el).fontWeight),'280')
+  live?.stage('Карусель дат • формат, масштаб и плавная прокрутка')
+  const testDates=async()=>{
+   const item=p.locator('.week .active')
+   assert.match(await item.textContent(),/^(Пн|Вт|Ср|Чт|Пт|Сб|Вс) \d\d\.\d\d$/)
+   const next=p.locator('.week .active + button')
+   const expected=await next.textContent()
+   assert((await item.boundingBox()).width>(await next.boundingBox()).width)
+   await next.click()
+   await p.waitForFunction(()=>{
+    const el=document.querySelector('.week .active'),strip=el.parentElement
+    return Math.abs(el.offsetLeft-strip.scrollLeft+(el.offsetWidth-strip.clientWidth)/2)<2
+   })
+   assert.equal(await item.textContent(),expected)
+   await p.click('.week button:has(+ .active)')
+   await p.waitForTimeout(400)
+  }
+  await testDates()
+  live?.stage('Темы • контраст текста и контроль ширины экрана')
   const theme=()=>p.locator('html').getAttribute('data-aqua-theme')
-  const snap=async name=>{if(process.env.AQUA_SHOTS)await p.screenshot({path:name+'.png'})}
+  const snap=async name=>{if(process.env.AQUA_SHOTS)await p.screenshot({path:'test-results/'+name+'.png'})}
   const fits=async label=>{
-   const wide=await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog[open],article,aside,header')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.tagName,el.scrollWidth,el.clientWidth]))
+   const wide=await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog[open],article,aside,header,.nav,.week button')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.tagName,el.scrollWidth,el.clientWidth]))
    assert.deepEqual(wide,[],label+' '+JSON.stringify(wide))
   }
   assert.equal(await theme(),'emerald')
@@ -58,7 +88,7 @@ async function contrast(page,selectors){
   await ripple.waitFor({state:'attached'})
   assert.deepEqual(await ripple.evaluate(el=>[parseFloat(el.style.left),parseFloat(el.style.top)]),[x,y])
   await ripple.waitFor({state:'detached'})
-  const original=await p.evaluate(()=>localStorage.ritm1)
+  const original=await p.evaluate(()=>sessionStorage.ritm1)
   const profile=()=>p.locator('.nav').nth(3).click()
   let lowest=Infinity
   for(const id of themes){
@@ -71,13 +101,17 @@ async function contrast(page,selectors){
    await p.click('dialog .primary')
    await p.click('.nav')
    await p.mouse.move(1,1)
+   if(id==='deep-aqua'){
+    await p.screenshot({path:'test-results/graphite.png'})
+    assert.equal(await p.locator('.row').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(41, 42, 47)')
+   }
    const ratios=await contrast(p,['h1','header .muted','.row .grow','.week .active b','.nav.active','h2 small'])
    lowest=Math.min(lowest,cta,...ratios)
    console.log(id,'CTA',cta.toFixed(2),'text',ratios.map(v=>v.toFixed(2)).join(' '))
    await snap(id)
    await p.reload()
    assert.equal(await theme(),id)
-   assert.equal(await p.evaluate(()=>localStorage.ritm1),original)
+   assert.equal(await p.evaluate(()=>sessionStorage.ritm1),original)
   }
   assert.ok(lowest>=4.5,'contrast '+lowest)
   await profile()
@@ -88,6 +122,7 @@ async function contrast(page,selectors){
   assert.equal(await theme(),'emerald')
   for(const width of widths){
    await p.setViewportSize({width,height:880})
+   if(width===360)await testDates()
    for(const id of ['emerald','deep-aqua']){
     await profile()
     await p.click('.palette')
@@ -137,5 +172,9 @@ async function contrast(page,selectors){
   await snap('fallback')
   assert.deepEqual(errors,[])
   console.log('PASS · Aqua Flow')
+  live?.finish('Проверки тем и карусели пройдены')
+ }catch(e){
+  live?.finish(e.message)
+  throw e
  }finally{server.close();await browser.close()}
 })()

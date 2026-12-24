@@ -38,9 +38,11 @@ document.addEventListener('click',event=>{
 const key=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,0),String(d.getDate()).padStart(2,0)].join('-')
 let date=new Date(),page=0,D
 const fresh=()=>({days:{},later:[],goals:[],habits:[],med:[],night:[],water:2000,sleep:8,kcal:0,name:''})
-let data=JSON.parse(localStorage.getItem('ritm1')||'null')||fresh()
+const onlineAccounts=!!globalThis.serverAccounts
+const guestStore=onlineAccounts?sessionStorage:localStorage
+let data=JSON.parse(guestStore.getItem('ritm1')||'null')||fresh()
 function day(){return data.days[key(date)]??={plan:[],food:[],sport:[],water:0,marks:{},note:''}}
-if(!localStorage.ritm1){
+if(!guestStore.ritm1){
  data.demo=true
  const rows=a=>a.map(([name,time,done])=>({name,time,done,id:Math.random()}))
  Object.assign(day(),{plan:rows([['Утренняя зарядка','07:30',1],['Завтрак','08:00',1],['Созвон с командой','10:00',1],['Работа над проектом','12:30'],['Тренировка','18:00'],['Прогулка','20:00']]),water:1250,food:[{name:'Овсянка с ягодами',time:'08:00',kcal:340},{name:'Рис с курицей',time:'13:00',kcal:520}],bed:'23:15',wake:'07:00',sport:[{name:'Приседания',sets:3,reps:12}]})
@@ -48,19 +50,74 @@ if(!localStorage.ritm1){
  for(let x of [...data.habits.slice(0,2),data.med[0]])day().marks[x.id]=true
 }
 history.scrollRestoration='manual'
-function centerDate(){
+function dateMotion(){
+ return !matchMedia('(prefers-reduced-motion: reduce)').matches&&document.documentElement.dataset.aquaEffects!=='reduced'
+}
+function centerDate(offset=0){
  const strip=$('.week')
  if(!strip)return
  const active=strip.querySelector('.active')
- strip.scrollLeft=active.offsetLeft-(strip.clientWidth-active.offsetWidth)/2
+ const center=active.offsetLeft-(strip.clientWidth-active.offsetWidth)/2
+ if(typeof offset==='number'&&offset&&dateMotion()){
+  strip.scrollLeft=center-offset
+  active.animate([{transform:'scale(1)'},{transform:'scale(1.065)'}],{duration:260,easing:'ease-out'})
+  strip.scrollTo({left:center,behavior:'smooth'})
+ }else strip.scrollLeft=center
 }
 window.addEventListener('pageshow',centerDate)
 window.addEventListener('resize',centerDate)
-function draw(){
+let today=key(new Date()),lastScan=null,scanDay=''
+function carryPlans(){
+ const now=key(new Date())
+ if(today!==now){
+  if(key(date)===today)date=new Date()
+  today=now
+ }
+ if(key(date)<now){lastScan=null;return}
+ if(lastScan===data&&scanDay===now)return
+ lastScan=data
+ scanDay=now
+ for(const past of Object.keys(data.days).sort()){
+  if(past>=now||!/^\d{4}-\d\d-\d\d$/.test(past))continue
+  const from=data.days[past]
+  for(const item of from.plan){
+   if(item.done||item.movedTo)continue
+   const target=data.days[now]??={plan:[],food:[],sport:[],water:0,marks:{},note:''}
+   target.topics??=[]
+   const task={...item,due:item.due||past}
+   const group=from.topics?.find(t=>t.id===item.topic)
+   if(group){
+    let dest=target.topics.find(t=>t.id===group.id||t.name===group.name)
+    if(!dest)target.topics.push(dest={id:group.id,name:group.name})
+    task.topic=dest.id
+    dest.folded=false
+   }
+   target.plan.push(task)
+   item.movedTo=now
+  }
+ }
+ data.days[now]?.plan.sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'))
+}
+function checkDay(){
+ if(today!==key(new Date())&&!modal.open&&!document.querySelector('input:focus,textarea:focus'))draw()
+}
+setInterval(checkDay,30000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDay()})
+function lateBadge(x){
+ if(x.done||!x.due)return ''
+ const n=(Date.parse(today)-Date.parse(x.due))/86400000
+ if(!Number.isInteger(n)||n<1)return ''
+ const word=n%100>=11&&n%100<=14?'дней':n%10===1?'день':[2,3,4].includes(n%10)?'дня':'дней'
+ const tip='Дело просрочено на '+n+' '+word+', обратите на него внимание'
+ return '<button type="button" class="late level-'+Math.min(3,n)+'" aria-label="'+tip+'" onclick="this.focus()"><b aria-hidden="true">!</b><span role="tooltip">'+tip+'</span></button>'
+}
+function draw(dateOffset=0){
+ carryPlans()
  D=day();D.topics??=[];if(key(date)>=key(new Date())||!D.limits)D.limits={water:data.water,sleep:data.sleep,kcal:data.kcal}
+ syncGroups()
  persist()
  const avatar=data.avatar?'<img class="profile-photo" alt="" src="'+esc(data.avatar)+'">':''
- $('aside').innerHTML='<div class="logo"><svg width="36" height="36" viewBox="0 0 36 36">'+Array.from({length:12},(_,i)=>`<rect x="16" width="4" height="12" rx="2" fill="currentColor" transform="rotate(${i*30} 18 18)"/>`).join('')+'</svg>Ритм</div>'+['Главное','Мысль','Цели','Профиль'].map((s,i)=>btn((i===3&&avatar?avatar:icon(i))+s,'page='+i+';draw()', 'nav '+(page===i?'active':''))).join('')
+ $('aside').innerHTML='<div class="logo"><svg width="36" height="36" viewBox="0 0 36 36">'+Array.from({length:12},(_,i)=>`<rect x="16" width="4" height="12" rx="2" fill="currentColor" transform="rotate(${i*30} 18 18)"/>`).join('')+'</svg>Ритм</div>'+['Главное','Мысль','Цели','Профиль'].map((s,i)=>btn((i===3&&avatar?avatar:icon(i))+s,'page='+i+';draw();window.scrollTo(0,0)', 'nav '+(page===i?'active':''))).join('')
  const face=avatar?'':icon(3,18)
  const identity=account?esc(data.name||account.id)+'<small>@'+esc(account.id)+'</small>':'Войти или создать аккаунт'
  $('aside').insertAdjacentHTML('beforeend',btn(face+'<span class="grow">'+identity+'</span>','page=3;draw()','identity'))
@@ -73,11 +130,14 @@ function draw(){
   for(let n=-45;n<=45;n++){
    const t=new Date(date);t.setDate(t.getDate()+n)
    const label=t.toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'})
-   html+=btn(t.toLocaleDateString('ru',{weekday:'short'})+' <b>'+t.getDate()+'</b>','shift('+n+')',n?'':'active',label)
+   const weekday=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][t.getDay()]
+   const stamp=String(t.getDate()).padStart(2,'0')+'.'+String(t.getMonth()+1).padStart(2,'0')
+   html+=btn(weekday+' <b>'+stamp+'</b>','shift('+n+',this)',n?'':'active',label)
   }
   html+='</div>'
  }else html+='<br>'
  $('main').innerHTML=html+[home,journal,goals,profile][page]()
+ showInstall()
  $('.nav.active').setAttribute('aria-current','page')
  document.querySelectorAll('.check').forEach(el=>{
   el.setAttribute('aria-pressed',el.classList.contains('done'))
@@ -86,21 +146,41 @@ function draw(){
  const strip=$('.week')
  if(strip){
   strip.querySelector('.active').setAttribute('aria-current','date')
-  centerDate()
+  centerDate(dateOffset)
+  let destination,frame
   strip.onwheel=e=>{
-   if(e.deltaY&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();strip.scrollLeft+=e.deltaY}
+   if(!e.deltaY||e.deltaX||e.ctrlKey||e.shiftKey)return
+   e.preventDefault()
+   const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?strip.clientWidth:1)
+   if(!dateMotion()){strip.scrollLeft+=delta;return}
+   destination=Math.max(0,Math.min(strip.scrollWidth-strip.clientWidth,(frame?destination:strip.scrollLeft)+delta))
+   if(frame)return
+   function step(){
+    if(!strip.isConnected)return
+    const remaining=destination-strip.scrollLeft
+    if(Math.abs(remaining)<3){strip.scrollLeft=destination;frame=null;return}
+    strip.scrollLeft+=remaining*.22
+    frame=requestAnimationFrame(step)
+   }
+   frame=requestAnimationFrame(step)
   }
+  strip.onpointerdown=()=>{cancelAnimationFrame(frame);frame=null}
  }
 }
 function greeting(){
- const words=['Чем займёмся сегодня?','Ещё один шаг к твоей цели!','Что сегодня важнее всего?','С чего начнём?','Найди время для себя']
+ const words=['Как дела?','Чем займёмся сегодня?','Ещё один шаг к твоей цели!','Что сегодня важнее всего?','С чего начнём?','Найди время для себя']
  return words[Math.floor(Date.now()/1800000)%words.length]
 }
-setInterval(()=>{if(page===0)$('h1').textContent=greeting()},60000)
-function shift(n){date.setDate(date.getDate()+n);draw()}
+setInterval(()=>{if(page===0&&$('h1'))$('h1').textContent=greeting()},60000)
+function shift(n,button){
+ const strip=button.parentElement
+ const offset=button.offsetLeft+button.offsetWidth/2-strip.scrollLeft-strip.clientWidth/2
+ date.setDate(date.getDate()+n)
+ draw(offset)
+}
 function resetDemo(){if(confirm('Очистить все записи, включая изменения в демо-режиме?')){data=fresh();draw()}}
 const types={plan:['План на день',4,'var(--af-action)'],food:['Питание и вода',5,'var(--af-extra-text)'],sport:['Тренировка',7,'var(--af-action)'],later:['На потом',9,'var(--af-extra-text)'],med:['Лекарства и витамины',8,'var(--af-action)'],night:['Ритуалы перед сном',6,'var(--af-extra-text)'],habits:['Привычки',17,'var(--af-extra-text)'],goals:['Мои цели',2,'var(--af-action)']}
-const list=k=>data[k]||D[k], repeat=k=>['night','habits','med'].includes(k),checked=(k,x)=>repeat(k)?D.marks[x.id]:x.done
+const list=k=>k==='later'?data.later:(data[k]||D[k]), repeat=k=>['night','habits','med'].includes(k),checked=(k,x)=>repeat(k)?D.marks[x.id]:x.done
 function toggle(k,i){let x=list(k)[i];if(repeat(k))D.marks[x.id]=!D.marks[x.id];else x.done=!x.done;if(k==='goals')x.completed=x.done?key(new Date()):null;if(k==='habits')D.habitIds=data.habits.map(h=>h.id);draw()}
 function deleteButton(k,i,x){
  const cross='<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4L12 12M12 4L4 12"/></svg>'
@@ -122,20 +202,23 @@ function removeEntry(k,i){
 }
 function rows(k,include=()=>true,empty){return '<div>'+ (list(k).map((x,i)=>{
  if(!include(x))return ""
+ if(k==='plan'&&x.movedTo)return '<div class="row moved"><span class="grow">'+esc(x.name)+'</span><small>Перенесено на '+esc(x.movedTo.split('-').reverse().join('.'))+'</small></div>'
  let on=checked(k,x),a="'"+k+"',"+i
- return '<div class="row">'+(k==='food'?'':btn(on?icon(11,15):'','toggle('+a+')','check '+(on?'done':''),'Отметить'))+(x.time?'<span class="time">'+esc(x.time)+'</span>':'')+btn(esc(x.name),'edit('+a+')','grow','Изменить')+'<small>'+(k==='sport'?esc(x.sets)+' × '+esc(x.reps)+(x.weight!=null&&x.weight!==''?' · '+Number(x.weight).toLocaleString('ru')+' кг':''):x.kcal?esc(x.kcal)+' ккал':esc(x.until))+'</small>'+deleteButton(k,i,x)+'</div>'
+ return '<div class="row">'+(k==='food'?'':btn(on?icon(11,15):'','toggle('+a+')','check '+(on?'done':''),'Отметить'))+(k!=='later'&&x.time?'<span class="time">'+esc(x.time)+'</span>':'')+btn(esc(x.name),'edit('+a+')','grow','Изменить')+'<small>'+(k==='sport'?esc(x.sets)+' × '+esc(x.reps)+(x.weight!=null&&x.weight!==''?' · '+Number(x.weight).toLocaleString('ru')+' кг':''):x.kcal?esc(x.kcal)+' ккал':k==='later'?'':esc(x.until))+'</small>'+(k==='plan'?lateBadge(x):'')+deleteButton(k,i,x)+'</div>'
 }).join('')||(empty??btn('+ Добавить запись',"edit('"+k+"')",'empty')))+'</div>'}
 function card(title,i,color,action,body,extra='',id=''){return `<article class="af-glass" id="${id}"><h2><span class="icon" style="color:${color}">${icon(i)}</span><span class="grow">${title}</span>${extra}${action?btn(icon(10,18),action,'plus','Добавить · '+title):''}</h2>${body}</article>`}
 const count=k=>list(k).filter(x=>checked(k,x)).length
 const tile=(k,b='')=>card(...types[k],"edit('"+k+"')",b+rows(k),k==='plan'?'<small>'+count(k)+' из '+D.plan.length+'</small>':'')
 function rings(){
- let svg='<svg class="rings" viewBox="0 0 200 200">',labels='',sum=0
+ let svg='<svg class="rings" viewBox="0 0 200 200">',labels='',sum=0,active=0
  ;[['Дела',count('plan'),D.plan.length,'var(--af-action)'],['Привычки',count('habits'),data.habits.length,'var(--af-primary)'],['Вода',D.water,data.water,'var(--af-extra-text)']].forEach(([s,v,total,c],i)=>{
- let p=Math.min(1,v/(total||1)),r=88-i*20;sum+=p
+ const included=total>0&&(i!==2||v>0)
+ let p=included?Math.min(1,v/total):0,r=88-i*20;sum+=p
+ if(included)active++
  for(let j=0;j<2;j++)svg+=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${c}" stroke-opacity="${j?1:.16}" stroke-width="15" stroke-linecap="round" transform="rotate(-90 100 100)" pathLength="100" stroke-dasharray="${j?p*100:100} 101" visibility="${j&&!p?'hidden':'visible'}"/>`
  labels+='<div><span class="dot" style="background:'+c+'"></span>'+s+'<br><b style="margin-left:18px">'+(i===2?(v/1000).toLocaleString('ru'):v)+'</b><small> / '+(i===2?(total/1000).toLocaleString('ru')+' л':total)+'</small></div>'
  })
- return card('День в кольцах',16,'var(--af-action)','','<div class="flex" style="justify-content:space-around">'+svg+'<text x="100" y="110" font-size="28" font-weight="500" text-anchor="middle" fill="currentColor">'+Math.round(sum/3*100)+'%</text></svg><div class="legend">'+labels+'</div></div>','','rings')
+ return card('День в кольцах',16,'var(--af-action)','','<div class="flex" style="justify-content:space-around">'+svg+'<text x="100" y="107" font-size="21" font-weight="300" text-anchor="middle" fill="currentColor">'+Math.round(sum/(active||1)*100)+'%</text></svg><div class="legend">'+labels+'</div></div>','','rings')
 }
 function waterGlass(){
  const level=Math.max(0,Math.min(1,D.water/data.water))
@@ -222,7 +305,7 @@ function edit(k,i,group=""){
  if(['food','med'].includes(k))f.push(['time','Время','time'])
  if(k==='food')f.push(['kcal','Ккал, если известны','number','min=0'])
  if(k==='goals')f.push(['until','Срок','date',''])
- form(types[k][0]+(repeat(k)?' · каждый день':''),f,x,v=>{Object.assign(x,v);if(i===undefined)a.push(x);if(k==='plan'||x.time)a.sort((l,r)=>(l.time||'99').localeCompare(r.time||'99'))},i===undefined?null:()=>removeEntry(k,i))
+ form(types[k][0]+(repeat(k)?' · каждый день':''),f,x,v=>{Object.assign(x,v);if(i===undefined)a.push(x);if(k==='plan'){const owner=D.topics.find(t=>t.id===x.topic)||D;delete owner.folded;if(key(date)<today)lastScan=null}if(k==='plan'||x.time)a.sort((l,r)=>(l.time||'99').localeCompare(r.time||'99'))},i===undefined?null:()=>removeEntry(k,i))
 }
 function targets(){form('Ежедневные цели',[['water','Вода, мл','number','min=1 required'],['sleep','Сон, ч','number','min=0.1 max=24 step=0.1 required'],['kcal','Ккал (0 — без цели)','number','min=0']],data,v=>Object.assign(data,v))}
 function sleepEdit(){form('Сон',[['bed','Заснул','time'],['wake','Проснулся','time']],D,v=>Object.assign(D,v),duration(D)!=null?()=>{if(confirm('Удалить запись?')){delete D.bed;delete D.wake;delete D.duration;modal.close();draw()}}:null)}
@@ -240,17 +323,36 @@ function topic(i){
   if(i===undefined)D.topics.push(t)
  },i===undefined?null:()=>removeEntry('topics',i))
 }
+function groupTasks(t){return D.plan.filter(x=>t?x.topic===t.id:!D.topics.some(g=>g.id===x.topic))}
+function syncGroups(){
+ for(const t of [...D.topics,null]){
+  const owner=t||D,tasks=groupTasks(t)
+  const complete=tasks.length>0&&tasks.every(x=>x.done||x.movedTo)
+  if(complete&&!owner.wasComplete){owner.folded=true;owner.wasComplete=true}
+  if(!complete&&owner.wasComplete){delete owner.wasComplete;delete owner.folded}
+ }
+}
+function foldGroup(i){
+ const owner=D.topics[i]||D
+ owner.folded=!owner.folded
+ draw()
+}
+function foldButton(i,owner){
+ const title=owner.folded?'Развернуть раздел':'Свернуть раздел'
+ return '<button class="fold" type="button" onclick="foldGroup('+i+')" aria-expanded="'+!owner.folded+'" aria-label="'+title+'" title="'+title+'">'+icon(13,17)+'</button>'
+}
 function planCard(){
  let body=''
  for(const [i,t] of D.topics.entries()){
   const matches=x=>x.topic===t.id,tasks=D.plan.filter(matches)
   const action="edit('plan',undefined,D.topics["+i+"].id)"
-  body+='<div class="group">'+btn(esc(t.name)+' '+icon(14,14),'topic('+i+')','grow','Изменить тему')+'<small>'+tasks.filter(x=>x.done).length+' / '+tasks.length+'</small>'+btn(icon(10,16),action,'plus','Добавить дело в тему')+deleteButton('topics',i,t)+'</div>'+rows('plan',matches,'')
+  const done=tasks.filter(x=>x.done).length
+  body+='<div class="group'+(done&&done===tasks.length?' finished':'')+'">'+foldButton(i,t)+btn(esc(t.name)+' '+icon(14,14),'topic('+i+')','grow','Изменить тему')+'<small>'+(done&&done===tasks.length?'✓ ':'')+done+' / '+tasks.length+'</small>'+btn(icon(10,16),action,'plus','Добавить дело в тему')+deleteButton('topics',i,t)+'</div>'+(t.folded?'':rows('plan',matches,''))
  }
  const free=x=>!D.topics.some(t=>t.id===x.topic)
  if(!D.topics.length||D.plan.some(free)){
-  if(D.topics.length)body+='<div class="group">Без темы</div>'
-  body+=rows('plan',free,'')
+  if(D.topics.length)body+='<div class="group">'+foldButton(-1,D)+'Без темы</div>'
+  if(!D.topics.length||!D.folded)body+=rows('plan',free,'')
  }
  body+='<div class="plan-actions">'+btn('+ Добавить тему','topic()','link')+btn('+ Добавить запись',"edit('plan')",'link')+'</div>'
  return card(...types.plan,'',body,'<small>'+count('plan')+' из '+D.plan.length+'</small>')
@@ -479,15 +581,15 @@ function goals(){return '<div class="stack"><article class="af-glass">'+chart(fa
 
 let account=null,queue=Promise.resolve(),pending=0,failed=false
 const encoder=new TextEncoder()
-function dbAction(action,id,value){
+function dbAction(action,id,value,storeName='ritm-accounts'){
  return new Promise((resolve,reject)=>{
-  const open=indexedDB.open('ritm-accounts',1)
+  const open=indexedDB.open(storeName,1)
   open.onupgradeneeded=()=>open.result.createObjectStore('users')
   open.onerror=()=>reject(open.error)
   open.onsuccess=()=>{
    const db=open.result,tx=db.transaction('users',action==='get'?'readonly':'readwrite')
    const store=tx.objectStore('users')
-   const request=action==='get'?store.get(id):store[action](value,id)
+   const request=action==='get'?store.get(id):action==='delete'?store.delete(id):store[action](value,id)
    tx.oncomplete=()=>{db.close();resolve(request.result)}
    tx.onabort=()=>{db.close();reject(tx.error)}
   }
@@ -497,20 +599,53 @@ async function derive(password,salt){
  const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey'])
  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
 }
-async function write(user,json,action='put'){
+const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
+const bytesOf=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16))
+async function request(route,body,token){
+ const response=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:token}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})
+ if(!response.ok)throw Object.assign(new Error(),{status:response.status})
+ return response.json()
+}
+async function write(user,json,action='put',password){
  const iv=crypto.getRandomValues(new Uint8Array(12))
  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},user.secret,encoder.encode(json))
+ if(onlineAccounts){
+  const parts=[],bytes=new Uint8Array(cipher)
+  for(let i=0;i<bytes.length;i+=16384)parts.push(String.fromCharCode(...bytes.subarray(i,i+16384)))
+  const payload={salt:hex(user.salt),iv:hex(iv),cipher:btoa(parts.join(''))}
+  Object.assign(user,action==='add'
+   ?await request('register',{id:user.id,password,payload,remember:user.remember})
+   :await request('save',{id:user.id,revision:user.revision,payload},user.token))
+  user.saved=json
+  return
+ }
  await dbAction(action,user.id,{salt:user.salt,iv,cipher})
 }
+let sequence=0
 function persist(){
  const json=JSON.stringify(data)
  if(!account){
-  try{localStorage.ritm1=json}catch{alert('Не удалось сохранить данные гостя. Скачайте копию.')}
+  try{guestStore.ritm1=json}catch{alert('Не удалось сохранить данные гостя. Скачайте копию.')}
   return
  }
  const user=account
  pending++
- queue=queue.then(()=>write(user,json)).then(()=>failed=false).catch(()=>{failed=true;alert('Ошибка записи. Скачайте копию в профиле.')}).finally(()=>pending--)
+ const current=++sequence
+ queue=queue.then(async()=>{
+  if(current!==sequence||(onlineAccounts&&!failed&&user.saved===json))return
+  await write(user,json)
+  failed=false
+ }).catch(error=>{
+  if(!failed)alert((error.status===409?'Записи изменены на другом устройстве.':error.status===401?'Сеанс истёк.':error.status===413?'Профиль превышает лимит сервера.':'Ошибка записи.')+' Скачайте копию в профиле перед перезагрузкой.')
+  failed=true
+  }).finally(()=>{
+   pending--
+   const status=document.getElementById('save-status')
+   if(status)status.textContent=saveStatus()
+  })
+}
+function saveStatus(){
+ return failed?'Изменения не сохранены':pending?'Сохранение…':'Сохранено'
 }
 window.addEventListener('beforeunload',e=>{if(pending||failed){e.preventDefault();e.returnValue=true}})
 function profile(){
@@ -524,9 +659,11 @@ function profile(){
  ${data.demo?`<div class="demo"><b>Демо-данные</b><p class="muted">При сбросе удалятся и ваши изменения в демо-режиме.</p>${btn('Начать с нуля','resetDemo()','link')}</div>`:''}
  </article>
  <div class="col"><article class="af-glass"><h2>Учётная запись</h2>
- ${account?'<p>Вход выполнен · '+esc(account.id)+'</p><br>'+btn('Выйти','logout()','box'):'<p>Гостевой режим. Записи доступны всем, кто использует этот браузер.</p><br>'+btn('Войти','auth(false)','primary')+' '+btn('Создать аккаунт','auth(true)','box')}
- <p class="muted">Аккаунты хранятся в этом браузере. После перезагрузки нужно снова войти. При очистке данных сайта записи удалятся.</p></article>
- <article class="af-glass"><h2>Резервная копия</h2><p class="muted">Файл содержит записи и фото без пароля.</p><br>${btn('Скачать копию','backup()','primary')}<label>Загрузить копию<input type="file" accept=".json" onchange="restore(this.files[0])"></label></article></div></div>`
+ ${account?'<small id="save-status" role="status">'+saveStatus()+'</small>':''}
+ ${account?'<p>Вход выполнен · '+esc(account.id)+'</p><br>'+btn('Выйти','logout()','box'):'<p>Гостевой режим. Записи доступны только в этой сессии.</p><br>'+btn('Войти','auth(false)','primary')+' '+btn('Создать аккаунт','auth(true)','box')}
+ <p class="muted">${onlineAccounts?'Записи аккаунта сохраняются на сервере. Гостевые записи хранятся до закрытия вкладки.':'Локальный режим. Аккаунты хранятся только в этом браузере.'} ${account?.remember?'Вход сохранён на этом устройстве на срок до 30 дней.':''}</p></article>
+ ${onlineAccounts&&!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone?'<article class="af-glass"><h2>Установить Ритм</h2><p class="muted">На iPhone откройте сайт в Safari, нажмите «Поделиться» и выберите «На экран Домой». В Chrome или Edge откройте меню установки приложения. Для доступа к аккаунту нужен интернет.</p><div id="install"></div></article>':''}
+ <article class="af-glass"><h2>Резервная копия</h2>${onlineAccounts&&!account&&localStorage.ritm1?btn('Открыть старые записи гостя','importOldGuest()','link'):''}<p class="muted">Файл содержит записи и фото без пароля.</p><br>${btn('Скачать копию','backup()','primary')}<label>Загрузить копию<input type="file" accept=".json" onchange="restore(this.files[0])"></label></article></div></div>`
 }
 async function photo(file){
  if(!file)return
@@ -540,43 +677,139 @@ async function photo(file){
  }catch{alert('Не удалось открыть фото')}
 }
 function auth(create){
+ if(onlineAccounts)document.body.classList.add('auth-screen')
  const title=create?'Создать аккаунт':'Войти'
  form(title,[['login','Логин','text','required maxlength=60 autocomplete=username'],['password','Пароль (минимум 8 символов)','password','required minlength=8 autocomplete='+(create?'new-password':'current-password')]],{},()=>{})
  const f=modal.querySelector('form'),button=f.querySelector('.primary')
  button.textContent=title
- if(create)button.parentElement.insertAdjacentHTML('beforebegin','<label><input type="checkbox" name="move" style="width:auto"> Перенести записи гостя в аккаунт и очистить гостевой профиль</label><p class="muted">Восстановить забытый пароль нельзя.</p>')
+ if(onlineAccounts)button.parentElement.insertAdjacentHTML('beforebegin','<label><input type="checkbox" name="remember" style="width:auto"> Запомнить меня на 30 дней</label><small>Только на личном устройстве</small>')
+ if(create)button.parentElement.insertAdjacentHTML('beforebegin',(!welcoming?'<label><input type="checkbox" name="move" style="width:auto"> Перенести записи гостя в аккаунт и очистить гостевой профиль</label>':'')+'<p class="muted">Восстановить забытый пароль нельзя.</p>')
  f.onsubmit=async e=>{
   e.preventDefault()
   const values=new FormData(f),id=values.get('login').trim().toLowerCase()
   if(!id)return
   button.disabled=true
   try{
-   const record=await dbAction('get',id)
+   const password=values.get('password')
+   const remember=onlineAccounts&&values.has('remember')
+   const session=onlineAccounts&&!create?await request('login',{id,password,remember}):null
+   const record=onlineAccounts?(session?{
+    salt:bytesOf(session.payload.salt),iv:bytesOf(session.payload.iv),
+    cipher:Uint8Array.from(atob(session.payload.cipher),c=>c.charCodeAt(0))
+   }:null):await dbAction('get',id)
    if(create&&record)return alert('Логин уже занят')
    if(!create&&!record)return alert('Проверьте логин и пароль')
    const salt=record?.salt||crypto.getRandomValues(new Uint8Array(16))
-   const secret=await derive(values.get('password'),salt),user={id,salt,secret}
+   const secret=await derive(password,salt),user={id,salt,secret,remember,token:session?.token,revision:session?.revision}
    if(!modal.open||!f.isConnected)return
    let next
    if(create){
     next=values.has('move')?structuredClone(data):fresh()
     delete next.demo
     next.name||=id
-    await write(user,JSON.stringify(next),'add')
+    await write(user,JSON.stringify(next),'add',password)
    }else{
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv},secret,record.cipher)
-    next=JSON.parse(new TextDecoder().decode(plain))
+    user.saved=new TextDecoder().decode(plain)
+    next=JSON.parse(user.saved)
    }
    if(!modal.open||!f.isConnected)return
-   if(create&&values.has('move'))localStorage.ritm1=JSON.stringify(fresh())
-   account=user;data=next;modal.close();modal.innerHTML='';date=new Date();draw()
-  }catch{alert(create?'Не удалось создать аккаунт':'Проверьте логин и пароль')}
+   if(create&&values.has('move'))guestStore.ritm1=JSON.stringify(fresh())
+   if(onlineAccounts)try{
+    if(remember)await device('put',{id,secret})
+    else await device('delete')
+   }catch{if(remember)alert('Браузер не сохранил вход. После перезапуска войдите снова.')}
+   account=user;data=next;welcoming=false;document.body.classList.remove('auth-screen');modal.close();modal.innerHTML='';date=new Date();draw()
+  }catch(error){alert(error.status===409?'Логин уже занят':error.status===429?'Много попыток. Повторите через минуту.':error.status===401||(!onlineAccounts&&!create)?'Проверьте логин и пароль':create?'Не удалось создать аккаунт':'Не удалось войти. Проверьте соединение.')}
   finally{button.disabled=false}
  }
 }
 async function logout(){
- await queue
- if(failed)return
- account=null;data=JSON.parse(localStorage.ritm1);date=new Date();modal.innerHTML='';draw()
+ while(pending)await queue
+ if(failed&&!confirm('Есть несохранённые изменения. Выйти и потерять их?'))return
+ failed=false
+ const owner=account
+ if(onlineAccounts){
+  if(owner.remember)await device('delete').catch(()=>{})
+  await request('logout',{id:owner.id},owner.token).catch(()=>{})
+ }
+ account=null;data=JSON.parse(guestStore.ritm1||'null')||fresh();date=new Date();page=0;modal.innerHTML='';draw()
+ if(onlineAccounts){
+  sessionStorage.removeItem('ritmGuest')
+  welcome()
+ }
 }
-draw()
+let welcoming=false
+function welcome(){
+ welcoming=true
+ document.body.classList.add('auth-screen')
+ window.scrollTo(0,0)
+ modal.classList.add('welcome')
+ modal.innerHTML=`<div class="intro">
+  <div class="auth-brand"><img src="/icon-192.png" width="38" height="38" alt="">Ритм</div>
+  <h2 id="dialog-title">${greeting()}</h2>
+  <p>Планы, привычки и цели<br>в одном месте</p>
+  <button class="primary" onclick="enterAccount(false)">Войти</button>
+  <button class="box" onclick="enterAccount(true)">Создать аккаунт</button>
+  <button class="link guest" onclick="enterGuest()" aria-describedby="guest-note">Войти как гость</button>
+  <small id="guest-note" role="tooltip">В гостевом режиме данные не синхронизируются между устройствами и сохраняются только в рамках сессии этой вкладки.</small>
+ </div>`
+ modal.showModal()
+}
+function enterAccount(create){
+ modal.classList.remove('welcome')
+ auth(create)
+}
+function enterGuest(){
+ sessionStorage.ritmGuest='yes'
+ document.body.classList.remove('auth-screen')
+ welcoming=false
+ modal.classList.remove('welcome')
+ modal.close()
+ modal.innerHTML=''
+}
+modal.addEventListener('cancel',e=>{if(modal.classList.contains('welcome'))e.preventDefault()})
+modal.addEventListener('close',()=>{if(welcoming&&!modal.open)welcome();else if(!modal.open)document.body.classList.remove('auth-screen')})
+function importOldGuest(){
+ if(!confirm('Заменить текущие гостевые записи старой копией из этого браузера?'))return
+ data=JSON.parse(localStorage.ritm1)
+ draw()
+}
+function device(action,value){return dbAction(action,'current',value,'rythm-device')}
+async function startPlanner(){
+ if(onlineAccounts){
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(console.warn)
+  try{
+   const saved=await device('get')
+   if(saved){
+    const {id,secret}=saved
+    const {payload,revision}=await request('resume',{id})
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytesOf(payload.iv)},secret,Uint8Array.from(atob(payload.cipher),c=>c.charCodeAt(0)))
+    const json=new TextDecoder().decode(plain)
+    if(!guestStore.ritm1)guestStore.ritm1=JSON.stringify(data)
+    data=JSON.parse(json)
+    account={id,secret,salt:bytesOf(payload.salt),saved:json,revision,remember:true}
+   }
+  }catch(e){
+   if(e.status===401)await device('delete').catch(()=>{})
+   else console.warn('Не удалось восстановить вход',e.name)
+  }
+ }
+ draw()
+ if(onlineAccounts&&!account&&!sessionStorage.ritmGuest)welcome()
+}
+let installation
+function showInstall(){
+ const slot=document.getElementById('install')
+ if(!slot||!installation)return
+ const button=document.createElement('button')
+ button.className='primary'
+ button.textContent='Установить'
+ button.onclick=()=>{installation.prompt();installation=null;button.remove()}
+ slot.replaceChildren(button)
+}
+window.addEventListener('beforeinstallprompt',e=>{
+ installation=e
+ showInstall()
+})
+startPlanner()

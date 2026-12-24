@@ -1,0 +1,13 @@
+*
+!server.cjs
+!accounts.cjs
+!backup.cjs
+!ritm/dist/*.png
+!ritm/dist/manifest.webmanifest
+!ritm/dist/sw.js
+!ritm/
+!ritm/dist/
+!ritm/dist/app.js
+!ritm/dist/index.html
+!ritm/dist/unbounded-*.woff2
+!ritm/dist/unbounded-OFL.txt

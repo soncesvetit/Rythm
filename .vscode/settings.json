@@ -1,5 +1,6 @@
 {
   "workbench.editorAssociations": {
-    "ritm-preview.html": "workbench.editor.browser"
+    "ritm-preview.html": "workbench.editor.browser",
+    "rythm-playwright.html": "workbench.editor.browser"
   }
 }
