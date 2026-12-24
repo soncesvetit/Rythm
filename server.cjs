@@ -20,6 +20,7 @@ const server = http.createServer(async (req,res) => {
   resource.set('/unbounded-latin.woff2','font/woff2')
   resource.set('/unbounded-cyrillic.woff2','font/woff2')
   resource.set('/unbounded-OFL.txt','text/plain; charset=utf-8')
+  resource.set('/sync.js','text/javascript; charset=utf-8')
   if(resource.has(path)){
     if(path.endsWith('.woff2'))res.setHeader('Cache-Control','public, max-age=604800')
     res.setHeader('Content-Type',resource.get(path))

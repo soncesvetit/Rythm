@@ -59,18 +59,21 @@ module.exports = async (req,res) => {
     const token=randomBytes(32).toString('hex')
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
     const remember=body.remember===true
-    db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token),id,Date.now()+(remember?30:1)*86400000)
+    const expires=Date.now()+(remember?30:1)*86400000
+    db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token),id,expires)
     cookie(res,remember?token:'',remember?2592000:0)
-    return send(200,{token:remember?undefined:token,revision:user?.revision||1,payload:create?undefined:JSON.parse(user.payload)})
+    return send(200,{token:remember?undefined:token,expires,revision:user?.revision||1,payload:create?undefined:JSON.parse(user.payload)})
   }
   const saved=(req.headers.cookie||'').split(/; */).find(c=>c.startsWith(cookieName+'='))?.slice(cookieName.length+1)
   const hash=digest(req.headers.authorization||saved||'')
-  const session=db.prepare('SELECT owner FROM sessions WHERE digest=? AND expires>?').get(hash,Date.now())
+  const session=db.prepare('SELECT owner,expires FROM sessions WHERE digest=? AND expires>?').get(hash,Date.now())
   if(!session)return send(401)
   if(!req.headers.authorization && body.id!==session.owner)return send(401)
   if(req.url==='/api/resume'){
+    if(Number.isSafeInteger(revision)&&db.prepare('SELECT 1 FROM users WHERE id=? AND revision=?').get(session.owner,revision))
+      return send(200,{revision,unchanged:true})
     const user=db.prepare('SELECT payload,revision FROM users WHERE id=?').get(session.owner)
-    return send(200,{payload:JSON.parse(user.payload),revision:user.revision})
+    return send(200,{payload:JSON.parse(user.payload),revision:user.revision,expires:session.expires})
   }
   if(req.url==='/api/logout'){
     db.prepare('DELETE FROM sessions WHERE digest=?').run(hash)

@@ -624,8 +624,19 @@ dialog .primary{margin-right:6px}
  .nav .profile-photo{width:20px;height:20px}
 }
 </style>
+<style>
+#sync-status{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--af-muted);padding:5px 1px;margin-top:3px;line-height:1.4;overflow-wrap:anywhere}
+#sync-status::before{content:"";width:8px;height:8px;flex:none;border-radius:50%;background:var(--af-action)}
+#sync-status[data-state=busy]::before{background:var(--af-info)}
+#sync-status[data-state=wait]::before{background:#df993a}
+.comparison{padding:14px;margin:12px 0;background:var(--af-soft);border-radius:12px}
+.comparison p{font-size:12px;margin-top:12px;color:var(--af-muted)}
+.comparison pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto;margin:6px 0 12px}
+.comparison button{margin-bottom:6px}
+</style>
 <body class="af-canvas">
 <div class="auth-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <div class="shell"><aside class="af-glass"></aside><main></main></div>
 <dialog class="af-dialog" aria-labelledby="dialog-title"></dialog>
+<script src="sync.js"></script>
 <script src="app.js"></script></body></html>

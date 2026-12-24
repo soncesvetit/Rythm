@@ -137,6 +137,10 @@ function draw(dateOffset=0){
   html+='</div>'
  }else html+='<br>'
  $('main').innerHTML=html+[home,journal,goals,profile][page]()
+ if(onlineAccounts&&account){
+  $('main header .grow').insertAdjacentHTML('beforeend','<button type="button" id="sync-status" onclick="plannerSync.details()" aria-live="polite" title="Синхронизация"></button>')
+  plannerSync.render()
+ }
  showInstall()
  $('.nav.active').setAttribute('aria-current','page')
  document.querySelectorAll('.check').forEach(el=>{
@@ -589,7 +593,10 @@ function dbAction(action,id,value,storeName='ritm-accounts'){
   open.onsuccess=()=>{
    const db=open.result,tx=db.transaction('users',action==='get'?'readonly':'readwrite')
    const store=tx.objectStore('users')
-   const request=action==='get'?store.get(id):action==='delete'?store.delete(id):store[action](value,id)
+   const request=action==='keys'?store.getAllKeys():action==='get'||action==='clearDraft'?store.get(id):action==='delete'?store.delete(id):store[action](value,id)
+   if(action==='clearDraft')request.onsuccess=()=>{
+    if(request.result?.generation===value)store.delete(id)
+   }
    tx.oncomplete=()=>{db.close();resolve(request.result)}
    tx.onabort=()=>{db.close();reject(tx.error)}
   }
@@ -629,14 +636,15 @@ function persist(){
   return
  }
  const user=account
+ if(onlineAccounts)return plannerSync.changed(user,json)
  pending++
  const current=++sequence
  queue=queue.then(async()=>{
-  if(current!==sequence||(onlineAccounts&&!failed&&user.saved===json))return
+  if(current!==sequence)return
   await write(user,json)
   failed=false
- }).catch(error=>{
-  if(!failed)alert((error.status===409?'Записи изменены на другом устройстве.':error.status===401?'Сеанс истёк.':error.status===413?'Профиль превышает лимит сервера.':'Ошибка записи.')+' Скачайте копию в профиле перед перезагрузкой.')
+ }).catch(()=>{
+  if(!failed)alert('Ошибка записи. Скачайте копию в профиле перед перезагрузкой.')
   failed=true
   }).finally(()=>{
    pending--
@@ -645,9 +653,10 @@ function persist(){
   })
 }
 function saveStatus(){
+ if(onlineAccounts&&account)return plannerSync.status(account)
  return failed?'Изменения не сохранены':pending?'Сохранение…':'Сохранено'
 }
-window.addEventListener('beforeunload',e=>{if(pending||failed){e.preventDefault();e.returnValue=true}})
+window.addEventListener('beforeunload',e=>{if(pending||failed||account?.writing||(account?.storageError&&account.current!==account.saved)){e.preventDefault();e.returnValue=true}})
 function profile(){
  const picture=data.avatar?'<img class="avatar" src="'+esc(data.avatar)+'" alt="Фото профиля">':'<div class="avatar">'+icon(3,40)+'</div>'
  return `<div class="grid"><article class="af-glass"><h2>Личные данные</h2><div class="flex">${picture}<div class="grow"><b>${esc(data.name||'Гость')}</b><br><label class="link" style="cursor:pointer">Загрузить фото<input hidden type="file" accept="image/*" onchange="photo(this.files[0])"></label>${data.avatar?btn('Убрать','delete data.avatar;draw()','link'):''}</div></div>
@@ -662,7 +671,7 @@ function profile(){
  ${account?'<small id="save-status" role="status">'+saveStatus()+'</small>':''}
  ${account?'<p>Вход выполнен · '+esc(account.id)+'</p><br>'+btn('Выйти','logout()','box'):'<p>Гостевой режим. Записи доступны только в этой сессии.</p><br>'+btn('Войти','auth(false)','primary')+' '+btn('Создать аккаунт','auth(true)','box')}
  <p class="muted">${onlineAccounts?'Записи аккаунта сохраняются на сервере. Гостевые записи хранятся до закрытия вкладки.':'Локальный режим. Аккаунты хранятся только в этом браузере.'} ${account?.remember?'Вход сохранён на этом устройстве на срок до 30 дней.':''}</p></article>
- ${onlineAccounts&&!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone?'<article class="af-glass"><h2>Установить Ритм</h2><p class="muted">На iPhone откройте сайт в Safari, нажмите «Поделиться» и выберите «На экран Домой». В Chrome или Edge откройте меню установки приложения. Для доступа к аккаунту нужен интернет.</p><div id="install"></div></article>':''}
+ ${onlineAccounts&&!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone?'<article class="af-glass"><h2>Установить Ритм</h2><p class="muted">На iPhone откройте сайт в Safari, нажмите «Поделиться» и выберите «На экран Домой». В Chrome или Edge откройте меню установки приложения. Для повторного открытия без сети включите «Запомнить меня» при входе на личном устройстве.</p><div id="install"></div></article>':''}
  <article class="af-glass"><h2>Резервная копия</h2>${onlineAccounts&&!account&&localStorage.ritm1?btn('Открыть старые записи гостя','importOldGuest()','link'):''}<p class="muted">Файл содержит записи и фото без пароля.</p><br>${btn('Скачать копию','backup()','primary')}<label>Загрузить копию<input type="file" accept=".json" onchange="restore(this.files[0])"></label></article></div></div>`
 }
 async function photo(file){
@@ -700,7 +709,7 @@ function auth(create){
    if(create&&record)return alert('Логин уже занят')
    if(!create&&!record)return alert('Проверьте логин и пароль')
    const salt=record?.salt||crypto.getRandomValues(new Uint8Array(16))
-   const secret=await derive(password,salt),user={id,salt,secret,remember,token:session?.token,revision:session?.revision}
+   const secret=await derive(password,salt),user={id,salt,secret,remember,token:session?.token,revision:session?.revision,expires:session?.expires}
    if(!modal.open||!f.isConnected)return
    let next
    if(create){
@@ -714,9 +723,10 @@ function auth(create){
     next=JSON.parse(user.saved)
    }
    if(!modal.open||!f.isConnected)return
+   if(onlineAccounts)next=await plannerSync.prepare(user)
    if(create&&values.has('move'))guestStore.ritm1=JSON.stringify(fresh())
    if(onlineAccounts)try{
-    if(remember)await device('put',{id,secret})
+    if(remember)await device('put',{id,secret,salt,expires:user.expires})
     else await device('delete')
    }catch{if(remember)alert('Браузер не сохранил вход. После перезапуска войдите снова.')}
    account=user;data=next;welcoming=false;document.body.classList.remove('auth-screen');modal.close();modal.innerHTML='';date=new Date();draw()
@@ -730,8 +740,15 @@ async function logout(){
  failed=false
  const owner=account
  if(onlineAccounts){
-  if(owner.remember)await device('delete').catch(()=>{})
-  await request('logout',{id:owner.id},owner.token).catch(()=>{})
+  if(!await plannerSync.flush(owner))return
+  if(owner.remember)try{
+   const stored=await device('get')
+   if(stored?.id===owner.id)await device('delete')
+  }catch{
+   owner.closing=false
+   return alert('Не удалось удалить сохранённый вход на устройстве. Повторите выход.')
+  }
+  if(navigator.onLine)await request('logout',{id:owner.id},owner.token).catch(()=>{})
  }
  account=null;data=JSON.parse(guestStore.ritm1||'null')||fresh();date=new Date();page=0;modal.innerHTML='';draw()
  if(onlineAccounts){
@@ -782,13 +799,10 @@ async function startPlanner(){
   try{
    const saved=await device('get')
    if(saved){
-    const {id,secret}=saved
-    const {payload,revision}=await request('resume',{id})
-    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytesOf(payload.iv)},secret,Uint8Array.from(atob(payload.cipher),c=>c.charCodeAt(0)))
-    const json=new TextDecoder().decode(plain)
+    const [user,next]=await plannerSync.resume(saved)
     if(!guestStore.ritm1)guestStore.ritm1=JSON.stringify(data)
-    data=JSON.parse(json)
-    account={id,secret,salt:bytesOf(payload.salt),saved:json,revision,remember:true}
+    data=next
+    account=user
    }
   }catch(e){
    if(e.status===401)await device('delete').catch(()=>{})

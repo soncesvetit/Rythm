@@ -8,6 +8,7 @@
 !ritm/
 !ritm/dist/
 !ritm/dist/app.js
+!ritm/dist/sync.js
 !ritm/dist/index.html
 !ritm/dist/unbounded-*.woff2
 !ritm/dist/unbounded-OFL.txt
